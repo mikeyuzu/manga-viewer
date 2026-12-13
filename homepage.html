@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html>
+<head>
+<p dir="auto">Google Drive の jpeg を漫画アプリのように読む、自分専用の Android アプリです。</p>
+<blockquote>
+<p dir="auto">このコードは作成環境で Android のビルドができなかったため、<strong>未ビルド・未実機確認</strong>です。
+ビルドエラーが出たら、エラー文をそのまま Claude に貼ってください。</p>
+</blockquote>
+<li>Android Studio(最新版。Android Gradle Plugin 9.5 に対応した版)</li>
+<li>Android 8.0 以上で Google Play 開発者サービスのある端末</li>
+<li>Android SDK 37.1(同期時に案内が出たらインストール)</li>
+<ol dir="auto">
+<li>zip を展開し、Android Studio の「Open」で <code>manga-viewer</code> フォルダを開く</li>
+<li>Gradle の同期が終わるまで待つ</li>
+</ol>
+<p dir="auto">Android Studio の Terminal で実行します。</p>
+<p dir="auto"><code>Variant: debug</code> の <code>SHA1:</code> の値を控えます。
+<code>java</code> が見つからない場合は、環境変数 JAVA_HOME に Android Studio 内の <code>jbr</code> フォルダを指定してください。</p>
+<p dir="auto"><a href="https://console.cloud.google.com/" rel="nofollow">https://console.cloud.google.com/</a> に、漫画を置いている Google アカウントでログインします。</p>
+<ol dir="auto">
+<li>新しいプロジェクトを作成</li>
+<li>「APIとサービス」→「ライブラリ」で <strong>Google Drive API</strong> を有効化</li>
+<li>「Google Auth Platform」→「開始」で、アプリ名と連絡先を入力。対象は「外部」</li>
+<li>「データアクセス」でスコープ <code>https://www.googleapis.com/auth/drive.readonly</code> を追加</li>
+<li>「クライアント」→「クライアントを作成」
+<ul dir="auto">
+<li>種類: <strong>Android</strong></li>
+<li>パッケージ名: <code>com.example.mangaviewer</code></li>
+<li>SHA-1: 手順3の値</li>
+</ul>
+</li>
+<li>「対象」で「アプリを公開」を押し、公開ステータスを <strong>本番環境</strong> にする
+(「テスト」のままだと7日ごとに許可し直しになります。審査の申請は不要です)</li>
+</ol>
+<p dir="auto">クライアントIDをコードに貼る必要はありません(パッケージ名と SHA-1 で照合されます)。</p>
+<ol dir="auto">
+<li>スマホで「開発者向けオプション」→「USBデバッグ」を ON</li>
+<li>USB で PC に接続し、Android Studio の Run(▶)を押す</li>
+<li>アプリで「Googleアカウントでログイン」。「このアプリは確認されていません」と出たら
+「詳細」→「(アプリ名)に移動」を選ぶ</li>
+<li>タイトルフォルダが並んでいるフォルダを開き、「このフォルダを本棚にする」</li>
+</ol>
+</body></html>
