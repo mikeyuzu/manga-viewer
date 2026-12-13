@@ -16,7 +16,17 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Slider
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
+import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
@@ -58,6 +68,11 @@ import kotlin.math.abs
 private const val PREFETCH_NEXT = 3
 private const val PREFETCH_PREVIOUS = 2
 
+/** 画面の左右この割合までを、ページ送りのタップ領域にする */
+private const val SIDE_ZONE = 0.3f
+
+private enum class TapZone { Next, Previous, Center }
+
 private fun pageRequest(context: Context, page: DriveItem): ImageRequest.Builder =
     ImageRequest.Builder(context)
         .data(page.downloadUrl)
@@ -79,7 +94,9 @@ fun ViewerScreen(viewer: Screen.Viewer, vm: MainViewModel) {
     val pages = viewer.pages
     val pagerState = rememberPagerState(initialPage = viewer.startPage) { pages.size }
     val zoomStates = remember { mutableMapOf<Int, ZoomableState>() }
+    val scope = rememberCoroutineScope()
     var showBar by rememberSaveable { mutableStateOf(false) }
+    var sliderDrag by remember { mutableStateOf<Float?>(null) }
     var moveBy by rememberSaveable { mutableIntStateOf(0) } // +1:次の話 -1:前の話 0:ダイアログなし
 
     fun askMove(direction: Int) {
@@ -89,6 +106,13 @@ fun ViewerScreen(viewer: Screen.Viewer, vm: MainViewModel) {
             val text = if (direction > 0) "これが最後の話です" else "これが最初の話です"
             Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
         }
+    }
+
+    /** delta=+1 で次のページ、-1 で前のページ。端では話の移動確認を出す */
+    fun turn(delta: Int) {
+        val target = pagerState.settledPage + delta
+        if (target in pages.indices) scope.launch { pagerState.animateScrollToPage(target) }
+        else askMove(delta)
     }
 
     ImmersiveMode(barsVisible = showBar)
@@ -161,7 +185,13 @@ fun ViewerScreen(viewer: Screen.Viewer, vm: MainViewModel) {
                     page = pages[index],
                     isCurrent = pagerState.settledPage == index,
                     onZoomState = { zoomStates[index] = it },
-                    onTap = { showBar = !showBar },
+                    onTap = { zone ->
+                        when (zone) {
+                            TapZone.Next -> turn(+1)
+                            TapZone.Previous -> turn(-1)
+                            TapZone.Center -> showBar = !showBar
+                        }
+                    },
                 )
             }
         }
@@ -185,6 +215,37 @@ fun ViewerScreen(viewer: Screen.Viewer, vm: MainViewModel) {
                 )
                 if (pages.isNotEmpty()) {
                     Text("${pagerState.currentPage + 1} / ${pages.size}", color = Color.White)
+                }
+            }
+        }
+
+        if (showBar && pages.isNotEmpty()) {
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .background(Color.Black.copy(alpha = 0.75f))
+                    .navigationBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                val shown = (sliderDrag?.roundToInt() ?: pagerState.currentPage) + 1
+                Text("$shown / ${pages.size} ページ", color = Color.White)
+                if (pages.size > 1) {
+                    // 右→左の並びに合わせて、スライドバーも右が1ページ目
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                        Slider(
+                            value = sliderDrag ?: pagerState.currentPage.toFloat(),
+                            onValueChange = { sliderDrag = it },
+                            onValueChangeFinished = {
+                                sliderDrag?.let { target ->
+                                    scope.launch { pagerState.scrollToPage(target.roundToInt()) }
+                                }
+                                sliderDrag = null
+                            },
+                            valueRange = 0f..pages.lastIndex.toFloat(),
+                        )
+                    }
                 }
             }
         }
@@ -214,11 +275,12 @@ private fun MangaPage(
     page: DriveItem,
     isCurrent: Boolean,
     onZoomState: (ZoomableState) -> Unit,
-    onTap: () -> Unit,
+    onTap: (TapZone) -> Unit,
 ) {
     val context = LocalContext.current
     val zoomableState = rememberZoomableState(zoomSpec = ZoomSpec(maxZoomFactor = 4f))
     val imageState = rememberZoomableImageState(zoomableState)
+    var widthPx by remember { mutableIntStateOf(0) }
     var attempt by remember { mutableIntStateOf(0) }
     var error by remember { mutableStateOf<String?>(null) }
     val request = remember(page.cacheKey, attempt) {
@@ -237,7 +299,10 @@ private fun MangaPage(
     // 他のページへ移ったら拡大率を元に戻す
     LaunchedEffect(isCurrent) { if (!isCurrent) zoomableState.resetZoom() }
 
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+    Box(
+        Modifier.fillMaxSize().onSizeChanged { widthPx = it.width },
+        contentAlignment = Alignment.Center,
+    ) {
         // attempt が変わると作り直して再読み込みする
         androidx.compose.runtime.key(attempt) {
             ZoomableAsyncImage(
@@ -245,7 +310,18 @@ private fun MangaPage(
                 contentDescription = page.name,
                 state = imageState,
                 modifier = Modifier.fillMaxSize(),
-                onClick = { onTap() },
+                onClick = { offset ->
+                    val zoomed = (zoomableState.zoomFraction ?: 0f) > 0.01f
+                    val ratio = if (widthPx > 0) offset.x / widthPx else 0.5f
+                    onTap(
+                        when {
+                            zoomed -> TapZone.Center // 拡大中はページ送りしない
+                            ratio < SIDE_ZONE -> TapZone.Next // 左側 → 次(右から左へ読む)
+                            ratio > 1f - SIDE_ZONE -> TapZone.Previous // 右側 → 前
+                            else -> TapZone.Center
+                        },
+                    )
+                },
             )
         }
         val message = error
