@@ -15,5 +15,5 @@ class NaturalOrderTest {
     fun episodeFolders() = assertSorted("第1話", "第２話", "第10話", "第100話")
 
     @Test
-    fun zeroPaddedAndPrefixed() = assertSorted("p001.jpg", "p002.JPEG", "p010.jpg")
+    fun zeroPaddedAndPrefixed() = assertSorted("p001.jpg", "p002.PNG", "p010.jpg")
 }

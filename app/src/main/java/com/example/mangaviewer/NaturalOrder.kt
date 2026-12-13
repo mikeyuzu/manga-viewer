@@ -5,7 +5,7 @@ import java.text.Normalizer
 /** 「2」が「10」より前に来る自然順ソート。全角数字にも対応(漢数字は非対応) */
 object NaturalOrder : Comparator<String> {
     private val chunk = Regex("[0-9]+|[^0-9]+")
-    private val extension = Regex("\\.jpe?g$")
+    private val extension = Regex("\\.(jpe?g|png)$")
 
     override fun compare(a: String, b: String): Int {
         val x = split(a)

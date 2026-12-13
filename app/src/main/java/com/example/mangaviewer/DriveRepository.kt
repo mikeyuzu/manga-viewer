@@ -21,15 +21,16 @@ class DriveRepository(private val http: OkHttpClient) {
     private val listings = ConcurrentHashMap<String, List<DriveItem>>()
 
     suspend fun folders(parentId: String): List<DriveItem> =
-        list(parentId, "application/vnd.google-apps.folder")
+        list(parentId, listOf("application/vnd.google-apps.folder"))
 
-    suspend fun images(parentId: String): List<DriveItem> = list(parentId, "image/jpeg")
+    suspend fun images(parentId: String): List<DriveItem> = list(parentId, listOf("image/jpeg", "image/png"))
 
     fun clearCache() = listings.clear()
 
-    private suspend fun list(parentId: String, mimeType: String): List<DriveItem> =
+    private suspend fun list(parentId: String, mimeTypes: List<String>): List<DriveItem> =
         withContext(Dispatchers.IO) {
-            val key = "$parentId|$mimeType"
+            val key = "$parentId|${mimeTypes.joinToString()}"
+            val mimeQuery = mimeTypes.joinToString(" or ", "(", ")") { "mimeType='$it'" }
             listings[key]?.let { return@withContext it }
 
             val items = mutableListOf<DriveItem>()
@@ -38,7 +39,7 @@ class DriveRepository(private val http: OkHttpClient) {
                 val url = FILES_URL.toHttpUrl().newBuilder()
                     .addQueryParameter(
                         "q",
-                        "'$parentId' in parents and mimeType='$mimeType' and trashed=false",
+                        "'$parentId' in parents and $mimeQuery and trashed=false",
                     )
                     .addQueryParameter("fields", "nextPageToken,files(id,name,md5Checksum)")
                     .addQueryParameter("pageSize", "1000")
